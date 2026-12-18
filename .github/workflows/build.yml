@@ -1,4 +1,4 @@
-name: Build Docker CI
+name: Build Docker CI && Deploy Kubernetes CD
 
 on:
   push:
@@ -36,3 +36,73 @@ jobs:
           with:
             token: ${{ secrets.GITHUB_TOKEN }}
             event-type: build-completed
+
+    deploy:
+      needs: build
+      concurrency:
+        group: deploy-environment
+        cancel-in-progress: false # Prevents new deployments from canceling an ongoing one
+      runs-on: self-hosted
+      env:
+        KUBECONFIG: /root/.kube/config
+      steps:
+        - name: Create Deployment
+          id: deployment
+          uses: chrnorm/deployment-action@v2
+          with:
+            token: ${{ secrets.GITHUB_TOKEN }}
+            environment: production
+            description: "Deploy commit ${{ github.sha }} to Kubernetes"
+            transient-environment: false
+            production-environment: true
+
+        - name: Mark Deployment as In Progress
+          uses: chrnorm/deployment-status@v2
+          with:
+            token: ${{ secrets.GITHUB_TOKEN }}
+            state: in_progress
+            deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+
+        - name: Update Kubernetes Deployment
+          run: |
+            # Update deployment
+            kubectl set image deployment/emailservice-api \
+              emailservice-api=ghcr.io/ninepiece2/emailservice-api:latest \
+              -n emailservice-api
+
+            # Add deployment annotations
+            kubectl annotate deployment emailservice-api \
+              kubernetes.io/change-cause="Deployed commit ${{ github.sha }} from branch ${{ github.ref_name }} via GitHub Actions run https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}. Updated images: APP=ghcr.io/ninepiece2/emailservice-api:latest" \
+              --overwrite -n emailservice-api
+
+            # Restart deployments to pick up new images
+            kubectl rollout restart deployment/emailservice-api -n emailservice-api
+
+        - name: Mark Deployment as Rolling Out
+          uses: chrnorm/deployment-status@v2
+          with:
+            token: ${{ secrets.GITHUB_TOKEN }}
+            state: in_progress
+            deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+            description: "Rolling out to Kubernetes..."
+
+        - name: Wait for Rollout to Finish
+          run: |
+            echo "⏳ Waiting for rollout to finish..."
+            kubectl rollout status deployment/emailservice-api -n emailservice-api --timeout=15m
+
+        - name: Mark Deployment as Successful
+          if: success()
+          uses: chrnorm/deployment-status@v2
+          with:
+            token: ${{ secrets.GITHUB_TOKEN }}
+            state: success
+            deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+
+        - name: Mark Deployment as Failed
+          if: failure()
+          uses: chrnorm/deployment-status@v2
+          with:
+            token: ${{ secrets.GITHUB_TOKEN }}
+            state: failure
+            deployment-id: ${{ steps.deployment.outputs.deployment_id }}

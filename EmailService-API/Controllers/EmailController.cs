@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using EmailService_API.Models;
+using EmailService_API.Services;
 using Microsoft.AspNetCore.Authorization;
 
 namespace EmailService_API.Controllers
@@ -10,10 +11,13 @@ namespace EmailService_API.Controllers
     [ApiController]
     public class EmailController : ControllerBase
     {
-        private readonly EmailServiceContext context;
-        public EmailController(EmailServiceContext _context)
+        private readonly ISolaceMessagePublisher publisher;
+        private readonly ILogger<EmailController> logger;
+
+        public EmailController(ISolaceMessagePublisher publisher, ILogger<EmailController> logger)
         {
-            context = _context;
+            this.publisher = publisher;
+            this.logger = logger;
         }
 
         [HttpPost]
@@ -22,17 +26,24 @@ namespace EmailService_API.Controllers
         {
             try
             {
-                var result = context.EnqueueIncomingMessagesRun(message.UserName, message.Title, message.CreatedEmail, message.CreatedName, message.IsSecure, message.BodyHtml, message.MessageType, message.IsImportantTag, message.CcEmail, message.BccEmail);
-
-                if (result == 1)
+                publisher.Publish(message);
+                if (string.IsNullOrWhiteSpace(message.IdempotencyKey))
                 {
-                    return Ok("Email Sent.");
+                    logger.LogInformation("Published email request to Solace.");
                 }
-                return BadRequest("Failed to send email.");
+                else
+                {
+                    logger.LogInformation(
+                        "Published email request to Solace with idempotency key {IdempotencyKey}.",
+                        message.IdempotencyKey);
+                }
 
-            } catch (Exception ex)
+                return Ok("Email Queued.");
+            }
+            catch (Exception ex)
             {
-                return StatusCode(StatusCodes.Status500InternalServerError, ex.Message);
+                logger.LogError(ex, "Failed to publish email message to Solace.");
+                return StatusCode(StatusCodes.Status500InternalServerError, "Failed to send email.");
             }
         }
         

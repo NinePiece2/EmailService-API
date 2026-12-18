@@ -1,11 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
-using System.Configuration;
-using Npgsql;
-using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
-using System.IO;
 
 namespace EmailService_API.Models
 {
@@ -20,7 +14,6 @@ namespace EmailService_API.Models
         {
         }
 
-        public virtual DbSet<EnqueueIncomingMessage> EnqueueIncomingMessages { get; set; }
         public virtual DbSet<ApiKey> ApiKeys { get; set; }
         public DbSet<DataProtectionKey> DataProtectionKeys { get; set; }
 
@@ -28,8 +21,6 @@ namespace EmailService_API.Models
         {
             modelBuilder.HasDefaultSchema("dbo");
 
-            modelBuilder.Entity<EnqueueIncomingMessage>().HasNoKey();
-            
             // Explicitly map ApiKey columns to match PostgreSQL naming
             modelBuilder.Entity<ApiKey>(entity =>
             {
@@ -58,34 +49,6 @@ namespace EmailService_API.Models
         }
 
         partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
-
-        public int EnqueueIncomingMessagesRun(string userName, string title, string? CreatedEmail, string? CreatedName, bool? isSecure, string bodyHtml, string? messageType, bool? isImportantTag, string? ccEmail, string? bccEmail)
-        {
-            try
-            {
-                // Use SELECT to execute the PostgreSQL function with proper null handling
-                var result = this.Database.ExecuteSqlRaw(
-                    "SELECT dbo.enqueueincomingmessages({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}, {9})",
-                    userName ?? (object)"",
-                    title ?? (object)"",
-                    CreatedEmail ?? (object)"",
-                    CreatedName ?? (object)"",
-                    isSecure.HasValue ? (object)isSecure.Value : (object)false,
-                    bodyHtml ?? (object)"",
-                    messageType ?? (object)"",
-                    isImportantTag.HasValue ? (object)isImportantTag.Value : (object)false,
-                    ccEmail ?? (object)"",
-                    bccEmail ?? (object)""
-                );
-                return 1;
-            }
-            catch (Exception ex)
-            {
-                // Log exception as needed
-                Console.WriteLine($"Error executing enqueueincomingmessages: {ex.Message}");
-                return -1;
-            }
-        }
 
     }
 }
