@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using EmailService_API.Services;
 using EmailService_API.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.OpenApi;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Microsoft.AspNetCore.DataProtection;
@@ -14,6 +15,12 @@ namespace EmailService_API
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
+            builder.Logging.AddSimpleConsole(options =>
+            {
+                options.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z' ";
+                options.SingleLine = true;
+                options.ColorBehavior = Microsoft.Extensions.Logging.Console.LoggerColorBehavior.Enabled;
+            });
 
             // Add services to the container.
             var connectionString = builder.Configuration.GetConnectionString("EmailServiceContextConnection");
@@ -31,49 +38,29 @@ namespace EmailService_API
             builder.Services.AddSwaggerGen(c =>
             {
                 // API Key authentication
-                c.AddSecurityDefinition("ApiKey", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                c.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
                 {
                     Description = "API Key authentication. Header: X-API-Key",
                     Name = "X-API-Key",
-                    In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-                    Type = Microsoft.OpenApi.Models.SecuritySchemeType.ApiKey,
+                    In = ParameterLocation.Header,
+                    Type = SecuritySchemeType.ApiKey,
                     Scheme = "ApiKeyScheme"
                 });
 
                 // JWT Bearer authentication
-                c.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
                 {
                     Description = "JWT Authorization header using the Bearer scheme. Enter 'Bearer' [space] and then your token.",
                     Name = "Authorization",
-                    In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-                    Type = Microsoft.OpenApi.Models.SecuritySchemeType.ApiKey,
+                    In = ParameterLocation.Header,
+                    Type = SecuritySchemeType.ApiKey,
                     Scheme = "Bearer"
                 });
                 
-                c.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+                c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
                 {
-                    {
-                        new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-                        {
-                            Reference = new Microsoft.OpenApi.Models.OpenApiReference
-                            {
-                                Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                                Id = "ApiKey"
-                            }
-                        },
-                        Array.Empty<string>()
-                    },
-                    {
-                        new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-                        {
-                            Reference = new Microsoft.OpenApi.Models.OpenApiReference
-                            {
-                                Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                                Id = "Bearer"
-                            }
-                        },
-                        Array.Empty<string>()
-                    }
+                    [new OpenApiSecuritySchemeReference("ApiKey", document)] = new List<string>(),
+                    [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
                 });
             });
 
@@ -100,6 +87,12 @@ namespace EmailService_API
             // Register services
             builder.Services.AddScoped<IApiKeyService, ApiKeyService>();
             builder.Services.AddSingleton<ITokenService, TokenService>();
+            builder.Services.Configure<SolaceOptions>(builder.Configuration.GetSection(SolaceOptions.SectionName));
+            builder.Services.AddSingleton<SolaceMessagePublisher>();
+            builder.Services.AddSingleton<ISolaceMessagePublisher>(
+                serviceProvider => serviceProvider.GetRequiredService<SolaceMessagePublisher>());
+            builder.Services.AddHostedService<SolaceMessagePublisher>(
+                serviceProvider => serviceProvider.GetRequiredService<SolaceMessagePublisher>());
 
             var app = builder.Build();
 
@@ -110,7 +103,7 @@ namespace EmailService_API
                 app.UseSwaggerUI();
             }
 
-            app.UseHttpsRedirection();
+            // app.UseHttpsRedirection();
 
             // JWT Authentication (for backward compatibility - must run before API key middleware)
             app.UseAuthentication();

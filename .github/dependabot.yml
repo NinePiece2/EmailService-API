@@ -3,10 +3,42 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
+      time: "11:00"
+      timezone: "America/Toronto"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "deps(actions)"
+  
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "daily"
+      time: "11:00"
+      timezone: "America/Toronto"
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: "deps(docker)"
     groups:
-      actions-dependencies:
+      docker-images:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "nuget"
+    directories:
+    - "/EmailService-API"
+    - "/EmailService-API.Tests"
+    schedule:
+      interval: "daily"
+      time: "11:00"
+      timezone: "America/Toronto"
+    commit-message:
+      prefix: "deps(nuget)"
+    cooldown:
+      default-days: 3
+    groups:
+      nuget-dependencies:
         patterns:
           - "*"
