@@ -25,7 +25,7 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
       - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@v4
 
       - name: Build Docker image
         run: docker build -f EmailService-API/Dockerfile -t emailservice-api:pr-${{ github.event.pull_request.number }} .
