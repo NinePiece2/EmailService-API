@@ -31,12 +31,6 @@ jobs:
             push: true
             tags: ghcr.io/ninepiece2/emailservice-api:latest
 
-        - name: Trigger Deploy Workflow
-          uses: peter-evans/repository-dispatch@v4
-          with:
-            token: ${{ secrets.GITHUB_TOKEN }}
-            event-type: build-completed
-
     deploy:
       needs: build
       concurrency:
@@ -104,5 +98,4 @@ jobs:
           uses: chrnorm/deployment-status@v2
           with:
             token: ${{ secrets.GITHUB_TOKEN }}
-            state: failure
-            deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+            event-type: build-completed
